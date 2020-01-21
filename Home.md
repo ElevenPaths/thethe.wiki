@@ -1,1 +1,1 @@
-Welcome to the thethe wiki!
+[How to create a new plugin](https://github.com/ElevenPaths/thethe/wiki/How-to-create-a-Plugin)
