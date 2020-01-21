@@ -8,25 +8,110 @@ A plugin does have the following structure:
 
 ### Python plugin
 
----
-
-A plugin in Python is just for describe the actions, description, name, category, etc. It must inherit from **plugin_base/Plugin**
-
-The plugin **MUST** be located in **server/plugins/** folder. Below is an exrtract of **server/plugins/geoip.py**
-
 ```python
-RESOURCE_TARGET = [ResourceType.IPv4]
+# Put your Python standard libraries below this comment
+import traceback
 
-# Plugin Metadata {a decription, if target is actively reached and name}
-PLUGIN_DESCRIPTION = "Use a GeoIP service to geolocate an IP address"
+# Put your external dependencies here
+
+
+# [OPTIONAL] - Does your plugin need API-Keys?
+from tasks.api_keys import KeyRing
+
+API_KEY = KeyRing().get("YOUR_PLUGIN_NAME")
+
+
+# [DONOTDELETE] - Internal usage dependencies
+from server.entities.resource import Resources, ResourceType
+from server.plugins.plugin_base import finishing_task
+from tasks.tasks import celery_app
+
+
+"""
+    RESOURCE_TARGET
+
+    What kind of resource can this plugin handle on?
+
+    Choices are:
+
+        Resource.Type.DOMAIN
+        Resource.Type.HASH
+        Resource.Type.IPv4
+        Resource.Type.URL
+        Resource.Type.USERNAME
+
+"""
+
+# Example:
+RESOURCE_TARGET = [ResourceType.DOMAIN, ResourceType.EMAIL]
+
+
+"""
+
+    PLUGIN_NAME
+
+        A name for your plugin. Do not use spaces or non-alphanumerics symbols.
+
+    PLUGIN_DESCRIPTION
+
+        One line description of your plugin main functionality. Be brief.
+
+"""
+
+# Example:
+PLUGIN_NAME = "plugin_name"
+PLUGIN_DESCRIPTION = "Lists all the people working in a company with their name and email address found on the web"
+
+
+"""
+
+    PLUGIN_IS_ACTIVE = True
+
+        True means the plugin works by "calling" directly to the target resource.
+
+    PLUGIN_AUTOSTART = False
+
+        If True, the plugin will be automatically run when a new resource is added.
+
+    PLUGIN_DISABLE = False
+
+        If True, the plugin neither will be loaded nor will be shown in thethe. Use for development.
+
+"""
+
 PLUGIN_IS_ACTIVE = False
-PLUGIN_NAME = "geoip"
+PLUGIN_AUTOSTART = False
+PLUGIN_DISABLE = False
+
+
+"""
+
+    YOUR CONSTANTS
+
+        Put here your CONSTS. Stuff like:
+
+            API_ENDPOINT = "https://api.endpoint.com/v2/"
+
+        etc.
+
+"""
+
+API_ENDPOINT = "https://api.endpoint.com/v2/"
+
+
+"""
+    Main class. A container for metadata and main action.
+
+    In a 99% percent of cases you would not touch this.
+
+"""
 
 
 class Plugin:
+    name = PLUGIN_NAME
     description = PLUGIN_DESCRIPTION
     is_active = PLUGIN_IS_ACTIVE
-    name = PLUGIN_NAME
+    autostart = PLUGIN_AUTOSTART
 
     def __init__(self, resource, project_id):
         self.project_id = project_id
@@ -37,63 +122,70 @@ class Plugin:
 
         try:
             to_task = {
-                "ip": self.resource.get_data()["address"],
+                "target": self.resource.get_data()["canonical_name"],
                 "resource_id": self.resource.get_id_as_string(),
                 "project_id": self.project_id,
                 "resource_type": resource_type.value,
                 "plugin_name": Plugin.name,
             }
-            geoip_task.delay(**to_task)
+            main.delay(**to_task)
 
         except Exception as e:
             tb1 = traceback.TracebackException.from_exception(e)
             print("".join(tb1.format()))
 
-```
 
-### Celery task
+"""
+    Main function.
 
----
+        This is the function where all magic have to happen.
 
-Finally, the task is introduced as a Celery function which gives us async results. It **SHOULD** be located into **tasks/tasks.py** file with the proper Celery decorators
+        If your plugin works in a different way for each resource type it
+        handle do it like the snippet below.
 
-```python
+
+"""
+
+
 @celery_app.task
-def geoip_task(plugin_name, project_id, resource_id, resource_type, ip):
+def main(plugin_name, project_id, resource_id, resource_type, target):
     try:
-        query_result = geoip(ip)
-        if not query_result:
-            return
+        query_result = None
 
-        # TODO: See if ResourceType.__str__ can be use for serialization
         resource_type = ResourceType(resource_type)
-        resource = Resources.get(resource_id, resource_type)
-        resource.set_plugin_results(
+        if resource_type == ResourceType.DOMAIN:
+            query_result = auxiliary_function_1(target)
+        elif resource_type == ResourceType.EMAIL:
+            query_result = auxiliary_function_2(target)
+        else:
+            print(f"[{PLUGIN_NAME}]: Resource type does not found")
+
+        finishing_task(
             plugin_name, project_id, resource_id, resource_type, query_result
         )
 
     except Exception as e:
         tb1 = traceback.TracebackException.from_exception(e)
         print("".join(tb1.format()))
-```
 
-### Celery subtask
 
----
+"""
+    Auxiliary functions.
 
-You **MAY** split the core functionality in a external module located into the **tasks/subtasks** folder.
+        If you need (and you will) more functions feel free to put it below.
+        Do not forget to NOT decorate them like main with @celery_app.task
 
-```python
-def geoip(ip):
-    try:
-        URL = f"http://api.ipstack.com/{ip}?access_key={API_KEY}&format=1"
-        response = urllib.request.urlopen(URL).read()
-        return json.loads(response)
+"""
 
-    except Exception as e:
-        tb1 = traceback.TracebackException.from_exception(e)
-        print("".join(tb1.format()))
-        return None
+
+def auxiliary_function_1(target):
+    # requests.get(API_ENDPOINT) ...
+    pass
+
+
+def auxiliary_function_2(target):
+    # requests.get(API_ENDPOINT) ...
+    pass
 ```
 
 ### Vue component
@@ -104,7 +196,7 @@ Finally, the frontend **MIGHT** know hot to represent the results as a view. As 
 
 Plugins must have an entry into the **frontend/src/components/templates/\<plugin name\>/index.vue**
 
-Here you must deal with the plugins results presentation. As an example (taking GeoIp plugin):
+Here you must deal with the plugins results presentation. As an example (taken from GeoIP plugin):
 
 ```javascript
 <template>
