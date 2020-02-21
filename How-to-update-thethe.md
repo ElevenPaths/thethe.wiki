@@ -1,5 +1,7 @@
 ### First, always, make a full backup of all your data. 
 
+**IMPORTANT**: Logout after a successful update.
+
 _mongodb_data_ folder is outside of docker (it **should** contain all data) and you have a couple of scripts in the [utils folder](https://github.com/ElevenPaths/thethe/tree/master/utils) to backup and restore the whole database in a compressed file.
 
 Inside de thethe folder:
