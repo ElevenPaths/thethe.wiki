@@ -1,4 +1,4 @@
-## How to create a plugin for THETHE
+## How to create a plugin for THETHE (obsoleted, pending update)
 
 Plugins affect one or more resources. It may have a frontend counterpart written as a Vue (javascript) component. Plugins must registers itself to describe what they do, etc.
 
