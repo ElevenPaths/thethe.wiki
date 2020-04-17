@@ -7,6 +7,8 @@ All right, first of all there are two kinds of plugins:
 
 Next, your plugin must target one or various kind of resources (IP, Domain, URL, Hash, ...)
 
+The best way is to read code from plugins folder in _thethe_server_, which contains all the available plugins source code.
+
 A plugin have the following structure:
 
 ### Python plugin
