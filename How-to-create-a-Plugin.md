@@ -1,10 +1,13 @@
-## How to create a plugin for THETHE (obsoleted, pending update)
+## How to create a plugin for THETHE
 
-Plugins affect one or more resources. It may have a frontend counterpart written as a Vue (javascript) component. Plugins must registers itself to describe what they do, etc.
+All right, first of all there are two kinds of plugins:
 
-When the plugin is launched it may be queued in a Celery queue for background processing (or not, depending in the kind of tasks, actions, etc.)
+- Plugins that consume an API (Shodan, Robtex, ...)
+- Plugins that runs a stand-alone tool (for example: Whois, DNS, Sherlock, ...)
 
-A plugin does have the following structure:
+Next, your plugin must target one or various kind of resources (IP, Domain, URL, Hash, ...)
+
+A plugin have the following structure:
 
 ### Python plugin
 
@@ -13,7 +16,6 @@ A plugin does have the following structure:
 import traceback
 
 # Put your external dependencies here
-
 
 # [OPTIONAL] - Does your plugin need API-Keys?
 from tasks.api_keys import KeyRing
