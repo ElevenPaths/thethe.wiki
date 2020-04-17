@@ -12,114 +12,82 @@ A plugin have the following structure:
 ### Python plugin
 
 ```python
-# Put your Python standard libraries below this comment
+# Put your Python standard libraries here, for instance:
+# import sys
+# import json
 import traceback
 
-# Put your external dependencies here
+# Put your external dependencies here, for instance:
+# import requets
 
-# [OPTIONAL] - Does your plugin need API-Keys?
+from tasks.tasks import celery_app
+from server.entities.resource_types import ResourceType
+from server.entities.plugin_result_types import PluginResultStatus
+from server.entities.plugin_manager import PluginManager
+
+# Does your plugin need APIKEYS ?
+# <------ APIKEYS -------->
 from tasks.api_keys import KeyRing
 
+# replace "YOUR_PLUGIN_NAME" with the name of your plugin
 API_KEY = KeyRing().get("YOUR_PLUGIN_NAME")
+API_KEY_IN_DDBB = bool(API_KEY)
+# Put here the url of "how to get an apikey" instructions
+API_KEY_DOC = "https://apidoc"
+# Put here the key part of the tuple: "key:value". Some sites required you to have one or two kinds of secret and apikeys. Most of all just need the "apikey:value" tuple
+# API_KEY_NAMES = ["name_of_the_apikey", "name_of_the_secret"]
+# In case of single values, just:
+# API_KEY_NAMES = ["name_of_the_apikey"]
+#
+# <------ /APIKEYS -------->
+# If your plugin does not need APIKEYS just remove the last paragraph
 
 
-# [DONOTDELETE] - Internal usage dependencies
-from server.entities.resource import Resources, ResourceType
-from server.plugins.plugin_base import finishing_task
-from tasks.tasks import celery_app
+# <------ RESOURCE_TARGET ------->
 
+# What kind of resource can this plugin handle on?
 
-"""
-    RESOURCE_TARGET
+# Choices are:
 
-    What kind of resource can this plugin handle on?
+#     Resource.Type.DOMAIN
+#     Resource.Type.HASH
+#     Resource.Type.IPv4
+#     Resource.Type.URL
+#     Resource.Type.USERNAME
+#     Resource.Type.EMAIL
+#     Resource.Type.FILE
 
-    Choices are:
+# Example, we are going to process information for DOMAINs and EMAILs:
 
-        Resource.Type.DOMAIN
-        Resource.Type.HASH
-        Resource.Type.IPv4
-        Resource.Type.URL
-        Resource.Type.USERNAME
-
-"""
-
-# Example:
 RESOURCE_TARGET = [ResourceType.DOMAIN, ResourceType.EMAIL]
+# <------ /RESOURCE_TARGET ------->
 
 
-"""
+# <------ PLUGIN IDENTIFICATION ------>
 
-    PLUGIN_NAME
-
-        A name for your plugin. Do not use spaces or non-alphanumerics symbols.
-
-    PLUGIN_DESCRIPTION
-
-        One line description of your plugin main functionality. Be brief.
-
-"""
-
-# Example:
 PLUGIN_NAME = "plugin_name"
 PLUGIN_DESCRIPTION = "Lists all the people working in a company with their name and email address found on the web"
+# <------ /PLUGIN IDENTIFICATION ------>
 
 
-"""
-
-    PLUGIN_IS_ACTIVE = True
-
-        True means the plugin works by "calling" directly to the target resource.
-
-    PLUGIN_AUTOSTART = False
-
-        If True, the plugin will be automatically run when a new resource is added.
-
-    PLUGIN_DISABLE = False
-
-        If True, the plugin neither will be loaded nor will be shown in thethe. Use for development.
-    
-    PLUGIN_API_KEY = True
-
-        If True, there is a api key in database, false is there is not api key.
-
-"""
-
+# <------- PLUGIN CONFIGURATION ------->
+# PLUGIN_IS_ACTIVE = True
+#     Active as in launching probes. This is, your target will know you are knoing at their gates.
+#  PLUGIN_AUTOSTART = False
+#     If True, the plugin will be automatically ran when a new resource is added. Be careful with this if your API have a limited rate.
+#  PLUGIN_DISABLE = False
+#     If True, the plugin neither will be loaded nor will be shown in thethe.
+#  PLUGIN_NEEDS_API_KEY = True
+#     If True, the plugin needs an APIKEY to work, False otherwise
 PLUGIN_IS_ACTIVE = False
 PLUGIN_AUTOSTART = False
 PLUGIN_DISABLE = False
-PLUGIN_API_KEY = True
+PLUGIN_NEEDS_API_KEY = True
 
-
-"""
-
-    YOUR CONSTANTS
-
-        Put here your CONSTS. Stuff like:
-
-            API_ENDPOINT = "https://api.endpoint.com/v2/"
-
-        etc.
-
-"""
-
-API_ENDPOINT = "https://api.endpoint.com/v2/"
-
-
-"""
-    Main class. A container for metadata and main action.
-
-    In a 99% percent of cases you would not touch this.
-
-"""
+# <------- /PLUGIN CONFIGURATION ------->
 
 
 class Plugin:
-    name = PLUGIN_NAME
-    description = PLUGIN_DESCRIPTION
-    is_active = PLUGIN_IS_ACTIVE
-    autostart = PLUGIN_AUTOSTART
-
     def __init__(self, resource, project_id):
         self.project_id = project_id
         self.resource = resource
@@ -133,7 +101,7 @@ class Plugin:
                 "resource_id": self.resource.get_id_as_string(),
                 "project_id": self.project_id,
                 "resource_type": resource_type.value,
-                "plugin_name": Plugin.name,
+                "plugin_name": PLUGIN_NAME,
             }
             main.delay(**to_task)
 
@@ -156,7 +124,14 @@ class Plugin:
 
 @celery_app.task
 def main(plugin_name, project_id, resource_id, resource_type, target):
+    result_status = PluginResultStatus.STARTED
     try:
+        if PLUGIN_NEEDS_API_KEY:
+            API_KEY = KeyRing().get(PLUGIN_NAME)
+            if not API_KEY:
+                print("No API key...!")
+                result_status = PluginResultStatus.NO_API_KEY
+
         query_result = None
 
         resource_type = ResourceType(resource_type)
@@ -167,8 +142,8 @@ def main(plugin_name, project_id, resource_id, resource_type, target):
         else:
             print(f"[{PLUGIN_NAME}]: Resource type does not found")
 
-        finishing_task(
-            plugin_name, project_id, resource_id, resource_type, query_result
+        PluginManager.set_plugin_results(
+            resource_id, plugin_name, project_id, query_result, result_status
         )
 
     except Exception as e:
@@ -193,97 +168,5 @@ def auxiliary_function_1(target):
 def auxiliary_function_2(target):
     # requests.get(API_ENDPOINT) ...
     pass
-```
 
-### Vue component
-
----
-
-Finally, the frontend **MIGHT** know hot to represent the results as a view. As the system is designed to support dynamic load of plugins all the Vue components are loaded under demand via the **DynamicComponent** component.
-
-Plugins must have an entry into the **frontend/src/components/templates/\<plugin name\>/index.vue**
-
-Here you must deal with the plugins results presentation. As an example (taken from GeoIP plugin):
-
-```javascript
-<template>
-  <v-layout row pt-2 wrap class="subheading">
-    <v-flex lg5>
-      <v-flex>
-        <v-card>
-          <v-card-title primary-title>
-            <span class="subheading">Geolocalization</span>
-          </v-card-title>
-          <v-divider></v-divider>
-          <v-card-text>
-            <v-layout row>
-              <v-flex lg-6 class="text-xs-left">
-                <v-layout column>
-                  <v-flex>
-                    <v-label>Continent:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>Country:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>Region:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>City:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>Zip:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>Latitude:</v-label>
-                  </v-flex>
-                  <v-flex>
-                    <v-label>Longitude:</v-label>
-                  </v-flex>
-                  <v-flex v-if="resource.country_code">
-                    <v-label>Flag:</v-label>
-                  </v-flex>
-                </v-layout>
-              </v-flex>
-              <v-flex lg-6 class="text-xs-right">
-                <v-layout column>
-                  <v-flex>{{ resource.continent_name }}</v-flex>
-                  <v-flex>{{ resource.country_name }}</v-flex>
-                  <v-flex>{{ resource.region_name }}</v-flex>
-                  <v-flex>{{ resource.city }}</v-flex>
-                  <v-flex>{{ resource.zip }}</v-flex>
-                  <v-flex>{{ resource.latitude }}</v-flex>
-                  <v-flex>{{ resource.longitude }}</v-flex>
-                  <v-flex v-if="resource.country_code">
-                    <country-flag :country="resource.country_code"></country-flag>
-                  </v-flex>
-                </v-layout>
-              </v-flex>
-            </v-layout>
-          </v-card-text>
-        </v-card>
-      </v-flex>
-    </v-flex>
-  </v-layout>
-</template>
-
-<script>
-import { make_unique_list } from "../../../utils/utils";
-
-export default {
-  name: "geoip",
-  props: {
-    plugin_results: Object
-  },
-  data: function() {
-    return {};
-  },
-  computed: {
-    resource: function() {
-      let plugin_result = { ...this.plugin_results };
-      return plugin_result;
-    }
-  }
-};
-</script>
 ```
